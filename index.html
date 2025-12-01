@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>線上擲筊 3D 版</title>
+    <style>
+        :root {
+            --bg-color: #f9f9f9;
+            --floor-color: #e0e0e0;
+            --primary-red: #b71c1c; /* 筊杯紅 */
+            --wood-color: #ffccbc;  /* 筊杯平面色 */
+            --wood-dark: #8d6e63;   /* 木紋深色 */
+            --gold: #ffb300;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: "Microsoft JhengHei", "Heiti TC", sans-serif;
+            background-color: transparent;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        /* 遊戲主容器 */
+        .game-container {
+            width: 100%;
+            max-width: 800px;
+            min-width: 200px; /* 支援 Notion Widget 小尺寸 */
+            height: 100vh;
+            max-height: 600px;
+            background: #fff;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            position: relative;
+            overflow: hidden;
+            border: 3px solid var(--primary-red);
+            box-sizing: border-box;
+        }
+
+        /* 標題區 */
+        .header {
+            margin-top: 20px;
+            text-align: center;
+            z-index: 10;
+        }
+
+        .title {
+            font-size: clamp(1.2rem, 5vw, 2rem);
+            font-weight: bold;
+            color: var(--primary-red);
+            margin: 0;
+            letter-spacing: 2px;
+            text-shadow: 1px 1px 0px rgba(0,0,0,0.1);
+        }
+
+        .subtitle {
+            font-size: clamp(0.8rem, 3vw, 1rem);
+            color: #757575;
+            margin-top: 5px;
+        }
+
+        /* 3D 場景與地板 */
+        .scene {
+            flex: 1;
+            width: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            perspective: 800px; /* 3D 透視深度 */
+            position: relative;
+        }
+
+        .floor-shadow {
+            position: absolute;
+            width: 200px;
+            height: 60px;
+            background: radial-gradient(ellipse at center, rgba(0,0,0,0.2) 0%, rgba(0,0,0,0) 70%);
+            bottom: 30%;
+            transform: rotateX(60deg);
+            z-index: 0;
+        }
+
+        /* 筊杯容器 (負責位置與旋轉) */
+        .block-wrapper {
+            position: absolute;
+            width: 100px;
+            height: 50px;
+            transform-style: preserve-3d; /* 關鍵：保留子元素的 3D 特性 */
+            transition: transform 1.2s cubic-bezier(0.175, 0.885, 0.32, 1.275), top 1.2s ease, left 1.2s ease;
+            z-index: 2;
+            cursor: pointer;
+        }
+
+        /* 筊杯實體 (負責翻轉動畫) */
+        .moon-block {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            transform-style: preserve-3d;
+        }
+
+        /* 筊杯的面 */
+        .face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden; /* 背面隱藏 */
+            border-radius: 50%; /* 雖然 SVG 有形狀，但這個幫忙做一點陰影 */
+        }
+
+        /* 正面 (紅面/圓面/Yin) */
+        .face-front {
+            transform: rotateX(0deg);
+            filter: drop-shadow(0 4px 2px rgba(0,0,0,0.3));
+        }
+
+        /* 背面 (平面/陽/Yang) - 需旋轉 180 度 */
+        .face-back {
+            transform: rotateX(180deg);
+            filter: drop-shadow(0 -4px 2px rgba(0,0,0,0.3));
+        }
+
+        /* SVG 樣式 */
+        svg {
+            width: 100%;
+            height: 100%;
+            overflow: visible;
+        }
+
+        /* 擲筊動畫 (瘋狂旋轉) */
+        @keyframes toss3d {
+            0% { transform: translateY(0) rotate3d(1, 1, 1, 0deg) scale(1); }
+            25% { transform: translateY(-120px) rotate3d(1, 2, 0, 120deg) scale(1.2); }
+            50% { transform: translateY(-140px) rotate3d(2, 1, 1, 360deg) scale(1.3); }
+            75% { transform: translateY(-60px) rotate3d(1, 0, 2, 720deg) scale(1.1); }
+            100% { transform: translateY(0) rotate3d(1, 1, 1, 1080deg) scale(1); }
+        }
+
+        .tossing .moon-block {
+            animation: toss3d 0.8s linear infinite;
+        }
+
+        /* 結果顯示區 */
+        .result-area {
+            margin-bottom: 25px;
+            text-align: center;
+            min-height: 90px;
+            padding: 0 20px;
+            z-index: 10;
+        }
+
+        .result-title {
+            font-size: clamp(1.8rem, 6vw, 2.8rem);
+            font-weight: bold;
+            color: var(--primary-red);
+            margin-bottom: 5px;
+            opacity: 0;
+            transform: scale(0.5);
+            transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        .result-desc {
+            font-size: clamp(0.9rem, 3.5vw, 1.2rem);
+            color: #555;
+            opacity: 0;
+            transition: opacity 0.5s;
+        }
+
+        .result-show .result-title { opacity: 1; transform: scale(1); }
+        .result-show .result-desc { opacity: 1; }
+
+        /* 顏色變化 */
+        .res-sheng { color: #d32f2f; }
+        .res-xiao { color: #f57f17; }
+        .res-yin { color: #424242; }
+
+        /* 按鈕 */
+        .action-btn {
+            background-color: var(--primary-red);
+            color: white;
+            border: none;
+            padding: 12px 40px;
+            font-size: 1.1rem;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 5px 10px rgba(183, 28, 28, 0.4);
+            transition: transform 0.1s, background-color 0.2s;
+            margin-bottom: 25px;
+            font-weight: bold;
+            letter-spacing: 1px;
+            outline: none;
+            z-index: 20;
+        }
+
+        .action-btn:hover { background-color: #9a0007; }
+        .action-btn:active { transform: translateY(2px); }
+        .action-btn:disabled { background-color: #ccc; cursor: not-allowed; box-shadow: none; }
+
+        /* 針對小螢幕的微調 */
+        @media (max-width: 300px) {
+            .block-wrapper { width: 70px; height: 35px; }
+            .floor-shadow { width: 140px; }
+        }
+
+    </style>
+</head>
+<body>
+
+<div class="game-container">
+    <div class="header">
+        <h1 class="title">線上擲筊</h1>
+        <div class="subtitle">誠心默念問題後點擊</div>
+    </div>
+
+    <div class="scene">
+        <div class="floor-shadow"></div>
+
+        <div id="wrapper1" class="block-wrapper" style="left: calc(50% - 70px);">
+            <div id="block1" class="moon-block">
+                <div class="face face-front">
+                    <svg viewBox="0 0 100 50">
+                        <defs>
+                            <linearGradient id="redGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                                <stop offset="0%" style="stop-color:#d32f2f;stop-opacity:1" />
+                                <stop offset="100%" style="stop-color:#b71c1c;stop-opacity:1" />
+                            </linearGradient>
+                        </defs>
+                        <path d="M5,45 Q50,-15 95,45 Q50,55 5,45" fill="#8b0000" /> 
+                        <path d="M5,42 Q50,-18 95,42 Q50,52 5,42" fill="url(#redGrad)" stroke="#8b0000" stroke-width="1"/>
+                        <path d="M20,35 Q50,5 80,35" fill="none" stroke="rgba(255,255,255,0.3)" stroke-width="3" stroke-linecap="round"/>
+                    </svg>
+                </div>
+                <div class="face face-back">
+                    <svg viewBox="0 0 100 50">
+                        <path d="M5,42 Q50,-18 95,42 Q50,52 5,42" fill="#ffccbc" stroke="#8d6e63" stroke-width="2"/>
+                        <path d="M5,42 Q50,52 95,42" fill="none" stroke="#8d6e63" stroke-width="1"/>
+                        <circle cx="50" cy="30" r="2" fill="#8d6e63" opacity="0.5"/>
+                    </svg>
+                </div>
+            </div>
+        </div>
+
+        <div id="wrapper2" class="block-wrapper" style="left: calc(50% + 10px);">
+            <div id="block2" class="moon-block">
+                <div class="face face-front">
+                    <svg viewBox="0 0 100 50">
+                        <path d="M5,45 Q50,-15 95,45 Q50,55 5,45" fill="#8b0000" />
+                        <path d="M5,42 Q50,-18 95,42 Q50,52 5,42" fill="url(#redGrad)" stroke="#8b0000" stroke-width="1"/>
+                        <path d="M20,35 Q50,5 80,35" fill="none" stroke="rgba(255,255,255,0.3)" stroke-width="3" stroke-linecap="round"/>
+                    </svg>
+                </div>
+                <div class="face face-back">
+                    <svg viewBox="0 0 100 50">
+                        <path d="M5,42 Q50,-18 95,42 Q50,52 5,42" fill="#ffccbc" stroke="#8d6e63" stroke-width="2"/>
+                        <path d="M5,42 Q50,52 95,42" fill="none" stroke="#8d6e63" stroke-width="1"/>
+                        <circle cx="50" cy="30" r="2" fill="#8d6e63" opacity="0.5"/>
+                    </svg>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="result-area" id="resultArea">
+        <div class="result-title" id="resTitle">準備</div>
+        <div class="result-desc" id="resDesc">請誠心發問</div>
+    </div>
+
+    <button class="action-btn" id="tossBtn" onclick="startToss()">擲 筊</button>
+</div>
+
+<script>
+    const wrapper1 = document.getElementById('wrapper1');
+    const wrapper2 = document.getElementById('wrapper2');
+    const block1 = document.getElementById('block1');
+    const block2 = document.getElementById('block2');
+    const tossBtn = document.getElementById('tossBtn');
+    const resultArea = document.getElementById('resultArea');
+    const resTitle = document.getElementById('resTitle');
+    const resDesc = document.getElementById('resDesc');
+
+    let isTossing = false;
+
+    // 初始位置設定 (稍微隨機一點)
+    resetPosition();
+
+    function startToss() {
+        if (isTossing) return;
+        isTossing = true;
+        tossBtn.disabled = true;
+        tossBtn.innerText = "請示中...";
+
+        // 隱藏舊結果
+        resultArea.classList.remove('result-show');
+        
+        // 1. 開始動畫：將 wrapper 歸位到中央並上升，block 開始旋轉
+        // 重置旋轉角度以便動畫播放
+        block1.style.transform = '';
+        block2.style.transform = '';
+        
+        // 讓它們聚集到中間上方
+        wrapper1.style.top = '-50px'; 
+        wrapper1.style.left = 'calc(50% - 50px)';
+        wrapper2.style.top = '-50px';
+        wrapper2.style.left = 'calc(50% - 50px)';
+        
+        wrapper1.classList.add('tossing');
+        wrapper2.classList.add('tossing');
+
+        if (navigator.vibrate) navigator.vibrate(100);
+
+        setTimeout(() => {
+            endToss();
+        }, 1200);
+    }
+
+    function endToss() {
+        // 2. 計算結果
+        // 0 = 凸面/紅面 (Yin/Round) -> CSS RotateX(0)
+        // 1 = 平面/木面 (Yang/Flat)  -> CSS RotateX(180)
+        const b1Result = Math.random() >= 0.5 ? 1 : 0;
+        const b2Result = Math.random() >= 0.5 ? 1 : 0;
+
+        // 移除動畫類別
+        wrapper1.classList.remove('tossing');
+        wrapper2.classList.remove('tossing');
+
+        // 3. 設定落點 (隨機位置散開)
+        // Y軸: 落在容器下方區域
+        const dropY = Math.floor(Math.random() * 40) + 20; // 20px ~ 60px (相對於初始top)
+        
+        // X軸: 左右分開
+        const gap = 60; 
+        const spread = Math.floor(Math.random() * 40);
+        
+        // 設定 wrapper 的最終位置 (模擬落地)
+        // 注意：這裡直接操作 style，會觸發 transition
+        wrapper1.style.top = `${dropY}px`;
+        wrapper1.style.left = `calc(50% - ${gap + spread}px)`;
+        
+        wrapper2.style.top = `${dropY + Math.floor(Math.random()*20 - 10)}px`; // 稍微錯開Y
+        wrapper2.style.left = `calc(50% + ${10 + spread}px)`;
+
+        // 4. 設定 3D 旋轉 (模擬最後停下的樣子)
+        // 主要決定翻哪一面 (RotateX) + 隨機水平旋轉 (RotateZ)
+        
+        // Block 1
+        const b1FaceRot = b1Result === 1 ? 180 : 0; // 180度是背面(平)，0度是正面(紅)
+        const b1Spin = Math.floor(Math.random() * 360); // 隨機朝向
+        block1.style.transform = `rotateZ(${b1Spin}deg) rotateX(${b1FaceRot}deg)`;
+
+        // Block 2
+        const b2FaceRot = b2Result === 1 ? 180 : 0;
+        const b2Spin = Math.floor(Math.random() * 360);
+        block2.style.transform = `rotateZ(${b2Spin}deg) rotateX(${b2FaceRot}deg)`;
+
+        // 落地震動
+        if (navigator.vibrate) navigator.vibrate([50, 50]);
+
+        // 5. 顯示文字結果
+        setTimeout(() => {
+            showResultText(b1Result, b2Result);
+            isTossing = false;
+            tossBtn.disabled = false;
+            tossBtn.innerText = "再擲一次";
+        }, 500); // 等待 CSS transition 跑一部分後再顯示文字
+    }
+
+    function showResultText(b1, b2) {
+        const sum = b1 + b2;
+        let title = "";
+        let desc = "";
+        let colorClass = "";
+
+        resTitle.classList.remove('res-sheng', 'res-xiao', 'res-yin');
+
+        if (sum === 1) {
+            // 一平(1) 一凸(0)
+            title = "聖 筊";
+            desc = "神明同意 / 吉祥";
+            colorClass = "res-sheng";
+        } else if (sum === 2) {
+            // 兩平 (1+1)
+            title = "笑 筊";
+            desc = "神明發笑 / 問題不明確";
+            colorClass = "res-xiao";
+        } else {
+            // 兩凸 (0+0)
+            title = "陰 筊";
+            desc = "神明否定 / 不宜";
+            colorClass = "res-yin";
+        }
+
+        resTitle.innerText = title;
+        resDesc.innerText = desc;
+        resTitle.classList.add(colorClass);
+        resultArea.classList.add('result-show');
+    }
+
+    function resetPosition() {
+        wrapper1.style.top = '20px';
+        wrapper1.style.left = 'calc(50% - 60px)';
+        block1.style.transform = 'rotateZ(15deg)'; // 初始擺放
+
+        wrapper2.style.top = '20px';
+        wrapper2.style.left = 'calc(50% + 10px)';
+        block2.style.transform = 'rotateZ(-15deg)'; // 初始擺放
+    }
+</script>
+
+</body>
+</html>
